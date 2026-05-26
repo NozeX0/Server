@@ -85,22 +85,31 @@ namespace Server
 
             while (true)
             {
-                IPEndPoint client =
-                    new IPEndPoint(
-                        IPAddress.Any,
-                        0);
+                try
+                {
+                    IPEndPoint client =
+                        new IPEndPoint(
+                            IPAddress.Any,
+                            0);
 
-                byte[] data =
-                    server.Receive(ref client);
+                    byte[] data =
+                        server.Receive(ref client);
 
-                string text =
-                    Encoding.UTF8.GetString(data);
+                    string text =
+                        Encoding.UTF8
+                        .GetString(data);
 
-                Thread thread =
-                    new Thread(() =>
-                    Handle(text, client));
+                    Thread thread =
+                        new Thread(() =>
+                        Handle(text, client));
 
-                thread.Start();
+                    thread.Start();
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine(
+                        ex.Message);
+                }
             }
         }
 
@@ -108,305 +117,334 @@ namespace Server
             string text,
             IPEndPoint client)
         {
-            string[] parts =
-                text.Split('|');
-
-            if (parts[0] == "REGISTER")
+            try
             {
-                string nickname =
-                    parts[1];
+                string[] parts =
+                    text.Split('|');
 
-                string color =
-                    parts[2];
-
-                string email =
-                    parts[3];
-
-                User? existing =
-                    users.FirstOrDefault(
-                        x => x.Nickname ==
-                        nickname);
-
-                if (existing != null)
+                if (parts[0] == "REGISTER")
                 {
-                    Send(client,
-                        "REGISTER_FAILED");
+                    string nickname =
+                        parts[1];
 
-                    return;
-                }
+                    string color =
+                        parts[2];
 
-                string code =
-                    GenerateCode();
+                    string email =
+                        parts[3];
 
-                verificationCodes[email] =
-                    nickname +
-                    "|" +
-                    color +
-                    "|" +
-                    code;
+                    User? existing =
+                        users.FirstOrDefault(
+                            x => x.Nickname ==
+                            nickname);
 
-                EmailService.SendCode(
-                    email,
-                    code);
-
-                Send(client,
-                    "CODE_SENT");
-            }
-
-            else if (parts[0] == "VERIFY")
-            {
-                string email =
-                    parts[1];
-
-                string userCode =
-                    parts[2];
-
-                if (
-                    !verificationCodes
-                    .ContainsKey(email)
-                )
-                {
-                    Send(client,
-                        "WRONG_CODE");
-
-                    return;
-                }
-
-                string[] data =
-                    verificationCodes[email]
-                    .Split('|');
-
-                string nickname =
-                    data[0];
-
-                string color =
-                    data[1];
-
-                string realCode =
-                    data[2];
-
-                if (realCode != userCode)
-                {
-                    Send(client,
-                        "WRONG_CODE");
-
-                    return;
-                }
-
-                users.Add(new User
-                {
-                    Nickname = nickname,
-                    Color = color,
-                    Email = email,
-                    Ip = client.Address
-                    .ToString(),
-                    Port = client.Port,
-                    Online = true
-                });
-
-                verificationCodes
-                    .Remove(email);
-
-                SaveData();
-
-                Send(client,
-                    "REGISTER_SUCCESS");
-            }
-
-            else if (parts[0] == "LOGIN")
-            {
-                string nickname =
-                    parts[1];
-
-                User? user =
-                    users.FirstOrDefault(
-                        x => x.Nickname ==
-                        nickname);
-
-                if (user == null)
-                {
-                    Send(client,
-                        "LOGIN_FAILED");
-
-                    return;
-                }
-
-                user.Ip =
-                    client.Address.ToString();
-
-                user.Port =
-                    client.Port;
-
-                user.Online = true;
-
-                SaveData();
-
-                Send(client,
-                    "LOGIN_SUCCESS|" +
-                    user.Color);
-
-                foreach (
-                    var msg in
-                    globalMessages.TakeLast(20))
-                {
-                    Send(client,
-                        "GLOBAL|" +
-                        msg.From +
-                        "|" +
-                        msg.Color +
-                        "|" +
-                        msg.Message);
-                }
-            }
-
-            else if (parts[0] == "GLOBAL")
-            {
-                string from =
-                    parts[1];
-
-                string message =
-                    parts[2];
-
-                User user =
-                    users.First(
-                        x => x.Nickname ==
-                        from);
-
-                globalMessages.Add(
-                    new GlobalMessage
+                    if (existing != null)
                     {
-                        From = from,
-                        Color = user.Color,
-                        Message = message,
-                        Time = DateTime.Now
+                        Send(client,
+                            "REGISTER_FAILED");
+
+                        return;
+                    }
+
+                    string code =
+                        GenerateCode();
+
+                    verificationCodes[email] =
+                        nickname +
+                        "|" +
+                        color +
+                        "|" +
+                        code;
+
+                    EmailService.SendCode(
+                        email,
+                        code);
+
+                    Send(client,
+                        "CODE_SENT");
+                }
+
+                else if (parts[0] == "VERIFY")
+                {
+                    string email =
+                        parts[1];
+
+                    string userCode =
+                        parts[2];
+
+                    if (
+                        !verificationCodes
+                        .ContainsKey(email)
+                    )
+                    {
+                        Send(client,
+                            "WRONG_CODE");
+
+                        return;
+                    }
+
+                    string[] data =
+                        verificationCodes[email]
+                        .Split('|');
+
+                    string nickname =
+                        data[0];
+
+                    string color =
+                        data[1];
+
+                    string realCode =
+                        data[2];
+
+                    if (realCode != userCode)
+                    {
+                        Send(client,
+                            "WRONG_CODE");
+
+                        return;
+                    }
+
+                    users.Add(new User
+                    {
+                        Nickname = nickname,
+                        Color = color,
+                        Email = email,
+                        Ip = client.Address
+                        .ToString(),
+                        Port = client.Port,
+                        Online = true
                     });
 
-                SaveData();
-
-                foreach (
-                    var u in users
-                    .Where(x => x.Online))
-                {
-                    IPEndPoint end =
-                        new IPEndPoint(
-                            IPAddress.Parse(
-                                u.Ip),
-                            u.Port);
-
-                    Send(end,
-                        "GLOBAL|" +
-                        from +
-                        "|" +
-                        user.Color +
-                        "|" +
-                        message);
-                }
-            }
-
-            else if (parts[0] == "PRIVATE")
-            {
-                string from =
-                    parts[1];
-
-                string to =
-                    parts[2];
-
-                string message =
-                    parts[3];
-
-                PrivateMessage pm =
-                    new PrivateMessage
-                    {
-                        From = from,
-                        To = to,
-                        Message = message,
-                        Time = DateTime.Now,
-                        Delivered = false
-                    };
-
-                privateMessages.Add(pm);
-
-                SaveData();
-
-                User? receiver =
-                    users.FirstOrDefault(
-                        x => x.Nickname == to);
-
-                if (
-                    receiver != null
-                    &&
-                    receiver.Online
-                )
-                {
-                    IPEndPoint end =
-                        new IPEndPoint(
-                            IPAddress.Parse(
-                                receiver.Ip),
-                            receiver.Port);
-
-                    Send(end,
-                        "PRIVATE|" +
-                        from +
-                        "|" +
-                        message);
-
-                    pm.Delivered = true;
+                    verificationCodes
+                        .Remove(email);
 
                     SaveData();
-                }
-            }
 
-            else if (parts[0] == "GET_PRIVATE")
-            {
-                string user1 =
-                    parts[1];
-
-                string user2 =
-                    parts[2];
-
-                var history =
-                    privateMessages
-                    .Where(x =>
-                    (
-                        x.From == user1
-                        &&
-                        x.To == user2
-                    )
-                    ||
-                    (
-                        x.From == user2
-                        &&
-                        x.To == user1
-                    ));
-
-                foreach (
-                    var msg in
-                    history.TakeLast(30))
-                {
                     Send(client,
-                        "PRIVATE_HISTORY|" +
-                        msg.From +
-                        "|" +
-                        msg.Message);
+                        "REGISTER_SUCCESS");
                 }
-            }
 
-            else if (parts[0] == "EXIT")
-            {
-                string nickname =
-                    parts[1];
-
-                User? user =
-                    users.FirstOrDefault(
-                        x => x.Nickname ==
-                        nickname);
-
-                if (user != null)
+                else if (parts[0] == "LOGIN")
                 {
-                    user.Online = false;
+                    string nickname =
+                        parts[1];
+
+                    User? user =
+                        users.FirstOrDefault(
+                            x => x.Nickname ==
+                            nickname);
+
+                    if (user == null)
+                    {
+                        Send(client,
+                            "LOGIN_FAILED");
+
+                        return;
+                    }
+
+                    user.Ip =
+                        client.Address.ToString();
+
+                    user.Port =
+                        client.Port;
+
+                    user.Online = true;
 
                     SaveData();
+
+                    Send(client,
+                        "LOGIN_SUCCESS|" +
+                        user.Color);
+
+                    var unread =
+                        privateMessages
+                        .Where(x =>
+                            x.To == nickname
+                            &&
+                            !x.Delivered)
+                        .ToList();
+
+                    foreach (var msg in unread)
+                    {
+                        Send(client,
+                            "PRIVATE|" +
+                            msg.From +
+                            "|" +
+                            msg.Message);
+
+                        msg.Delivered = true;
+                    }
+
+                    SaveData();
+
+                    foreach (
+                        var msg in
+                        globalMessages.TakeLast(20))
+                    {
+                        Send(client,
+                            "GLOBAL|" +
+                            msg.From +
+                            "|" +
+                            msg.Color +
+                            "|" +
+                            msg.Message);
+                    }
                 }
+
+                else if (parts[0] == "GLOBAL")
+                {
+                    string from =
+                        parts[1];
+
+                    string message =
+                        parts[2];
+
+                    User user =
+                        users.First(
+                            x => x.Nickname ==
+                            from);
+
+                    globalMessages.Add(
+                        new GlobalMessage
+                        {
+                            From = from,
+                            Color = user.Color,
+                            Message = message,
+                            Time = DateTime.Now
+                        });
+
+                    SaveData();
+
+                    foreach (
+                        var u in users
+                        .Where(x => x.Online))
+                    {
+                        IPEndPoint end =
+                            new IPEndPoint(
+                                IPAddress.Parse(
+                                    u.Ip),
+                                u.Port);
+
+                        Send(end,
+                            "GLOBAL|" +
+                            from +
+                            "|" +
+                            user.Color +
+                            "|" +
+                            message);
+                    }
+                }
+
+                else if (parts[0] == "PRIVATE")
+                {
+                    string from =
+                        parts[1];
+
+                    string to =
+                        parts[2];
+
+                    string message =
+                        parts[3];
+
+                    PrivateMessage pm =
+                        new PrivateMessage
+                        {
+                            From = from,
+                            To = to,
+                            Message = message,
+                            Time = DateTime.Now,
+                            Delivered = false
+                        };
+
+                    privateMessages.Add(pm);
+
+                    SaveData();
+
+                    User? receiver =
+                        users.FirstOrDefault(
+                            x => x.Nickname == to);
+
+                    if (
+                        receiver != null
+                        &&
+                        receiver.Online
+                    )
+                    {
+                        IPEndPoint end =
+                            new IPEndPoint(
+                                IPAddress.Parse(
+                                    receiver.Ip),
+                                receiver.Port);
+
+                        Send(end,
+                            "PRIVATE|" +
+                            from +
+                            "|" +
+                            message);
+
+                        pm.Delivered = true;
+
+                        SaveData();
+                    }
+                }
+
+                else if (parts[0] == "GET_PRIVATE")
+                {
+                    string user1 =
+                        parts[1];
+
+                    string user2 =
+                        parts[2];
+
+                    var history =
+                        privateMessages
+                        .Where(x =>
+                        (
+                            x.From == user1
+                            &&
+                            x.To == user2
+                        )
+                        ||
+                        (
+                            x.From == user2
+                            &&
+                            x.To == user1
+                        ));
+
+                    foreach (
+                        var msg in
+                        history.TakeLast(30))
+                    {
+                        Send(client,
+                            "PRIVATE_HISTORY|" +
+                            msg.From +
+                            "|" +
+                            msg.Message);
+                    }
+                }
+
+                else if (parts[0] == "EXIT")
+                {
+                    string nickname =
+                        parts[1];
+
+                    User? user =
+                        users.FirstOrDefault(
+                            x => x.Nickname ==
+                            nickname);
+
+                    if (user != null)
+                    {
+                        user.Online = false;
+
+                        SaveData();
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine(
+                    ex.Message);
             }
         }
 
@@ -414,14 +452,21 @@ namespace Server
             IPEndPoint endPoint,
             string text)
         {
-            byte[] data =
-                Encoding.UTF8
-                .GetBytes(text);
+            try
+            {
+                byte[] data =
+                    Encoding.UTF8
+                    .GetBytes(text);
 
-            server.Send(
-                data,
-                data.Length,
-                endPoint);
+                server.Send(
+                    data,
+                    data.Length,
+                    endPoint);
+            }
+            catch
+            {
+
+            }
         }
 
         static void LoadData()
